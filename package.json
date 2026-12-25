@@ -1,0 +1,6 @@
+{
+  "name":"pesanova","version":"1.0.0","private":true,"type":"module",
+  "scripts":{"dev":"vite --host 0.0.0.0","build":"vite build","preview":"vite preview"},
+  "dependencies":{"@supabase/supabase-js":"latest","lightweight-charts":"latest","lucide-react":"latest","react":"latest","react-dom":"latest","react-router-dom":"latest"},
+  "devDependencies":{"@netlify/functions":"latest","@netlify/vite-plugin":"latest","@vitejs/plugin-react":"latest","autoprefixer":"latest","postcss":"latest","tailwindcss":"latest","vite":"latest","typescript":"latest"}
+}
