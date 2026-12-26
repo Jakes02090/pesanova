@@ -11,17 +11,281 @@ function Trade({assets,notify}){const[side,setSide]=useState('buy'),[asset,setAs
 function ChartBox({asset}){const ref=React.useRef(null);useEffect(()=>{if(!ref.current)return;const chart=createChart(ref.current,{height:330,layout:{background:{color:'#fff'},textColor:'#89958f'},grid:{vertLines:{color:'#f0f3f0'},horzLines:{color:'#f0f3f0'}},rightPriceScale:{borderColor:'#edf0ed'},timeScale:{borderColor:'#edf0ed'}});const line=chart.addSeries(AreaSeries,{lineColor:'#2f815d',topColor:'rgba(47,129,93,.2)',bottomColor:'rgba(47,129,93,0)',lineWidth:2});let seed=asset.price*.93;const data=Array.from({length:36},(_,i)=>{seed*=1+(Math.sin(i*1.7)*.003)+(Math.cos(i*.51)*.001);return{time:Math.floor(Date.now()/1000/3600)-(35-i)*3600,value:seed}});line.setData(data);chart.timeScale().fitContent();const ro=new ResizeObserver(()=>chart.applyOptions({width:ref.current?.clientWidth||600}));ro.observe(ref.current);return()=>{ro.disconnect();chart.remove()}},[asset.id]);return <div ref={ref} className="chart-canvas"/>}
 
 function Bots({notify}) {
+
+function Bots({ notify }) {
   const [selected, setSelected] = useState(null);
-  const [stake, setStake] = useState('20');
-  const [stopLoss, setStopLoss] = useState('2');
-  const [takeProfit, setTakeProfit] = useState('5');
-  const [saved, setSaved] = useState({});
+  const [stake, setStake] = useState(20);
+  const [stopLoss, setStopLoss] = useState(2);
+  const [takeProfit, setTakeProfit] = useState(5);
+  const [session, setSession] = useState(null);
+
+  useEffect(() => {
+    if (!session || session.status !== 'running') return;
+
+    const timer = setInterval(() => {
+      setSession(prev => {
+        if (!prev || prev.status !== 'running') return prev;
+
+        const movement = (Math.random() - 0.48) * 0.5;
+        const nextPercent = prev.pnlPercent + movement;
+        const nextPnl = prev.stake * nextPercent / 100;
+
+        let status = 'running';
+
+        if (nextPercent <= -prev.stopLoss) status = 'stopped';
+        if (nextPercent >= prev.takeProfit) status = 'stopped';
+
+        if (status === 'stopped') {
+          notify(
+            nextPercent <= -prev.stopLoss
+              ? 'Demo bot stopped: stop-loss reached.'
+              : 'Demo bot stopped: take-profit reached.'
+          );
+        }
+
+        return {
+          ...prev,
+          pnlPercent: nextPercent,
+          pnl: nextPnl,
+          ticks: prev.ticks + 1,
+          status
+        };
+      });
+    }, 2000);
+
+    return () => clearInterval(timer);
+  }, [session?.status, notify]);
 
   const strategies = [
-    ['DCA Accumulator', 'Build a position gradually with scheduled simulated buys.', 'Low'],
-    ['Moving Average', 'Follow a simple trend signal using moving averages.', 'Medium'],
-    ['Range Trader', 'Simulate buys and sells within a defined price range.', 'Medium']
+    {
+      name: 'DCA Accumulator',
+      description: 'Simulate gradual purchases at regular intervals.',
+      risk: 'Low'
+    },
+    {
+      name: 'Moving Average',
+      description: 'Simulate trades using a trend-following strategy.',
+      risk: 'Medium'
+    },
+    {
+      name: 'Range Trader',
+      description: 'Simulate trades within a defined price range.',
+      risk: 'Medium'
+    }
   ];
+
+  function startBot() {
+    if (!selected) {
+      notify('Please select a strategy first.');
+      return;
+    }
+
+    const amount = Number(stake);
+    const loss = Number(stopLoss);
+    const profit = Number(takeProfit);
+
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 12450) {
+      notify('Enter a valid stake between $0 and $12,450.');
+      return;
+    }
+
+    if (!Number.isFinite(loss) || loss <= 0 || loss > 100) {
+      notify('Stop loss must be between 0 and 100%.');
+      return;
+    }
+
+    if (!Number.isFinite(profit) || profit <= 0 || profit > 1000) {
+      notify('Take profit must be between 0 and 1000%.');
+      return;
+    }
+
+    setSession({
+      strategy: selected,
+      stake: amount,
+      stopLoss: loss,
+      takeProfit: profit,
+      pnl: 0,
+      pnlPercent: 0,
+      ticks: 0,
+      status: 'running'
+    });
+
+    notify('Demo bot started successfully.');
+  }
+
+  function stopBot() {
+    setSession(prev =>
+      prev ? { ...prev, status: 'stopped' } : prev
+    );
+    notify('Demo bot stopped.');
+  }
+
+  const active = session?.status === 'running';
+
+  return (
+    <div className="page">
+      <PageHead
+        eyebrow="AUTOMATION LAB"
+        title="Trading bots"
+        desc="Configure and run simulated trading strategies."
+        action={<span className="demo-pill">DEMO ONLY</span>}
+      />
+
+      <div className="bot-banner">
+        <div className="bot-orbit"><Bot size={34} /></div>
+        <div>
+          <span className="eyebrow">YOUR AUTOMATION WORKSPACE</span>
+          <h2>Let your strategy do the watching.</h2>
+          <p>Run a simulated strategy and monitor its performance. No real trades are executed.</p>
+        </div>
+      </div>
+
+      <div className="bot-grid">
+        {strategies.map(item => (
+          <div className="bot-card" key={item.name}>
+            <div className="bot-card-top">
+              <div className="quick-icon"><Bot /></div>
+              <span className="demo-pill">DEMO</span>
+            </div>
+            <h3>{item.name}</h3>
+            <p>{item.description}</p>
+            <div className="bot-meta">
+              <span>Risk profile</span>
+              <b>{item.risk}</b>
+            </div>
+            <button
+              className="secondary-btn"
+              disabled={active}
+              onClick={() => setSelected(item.name)}
+            >
+              {selected === item.name ? 'Selected' : 'Select strategy'}
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="panel" style={{ marginTop: 24 }}>
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">BOT CONFIGURATION</span>
+            <h3>Set your trading limits</h3>
+          </div>
+          <Bot size={22} />
+        </div>
+
+        <label>Selected strategy</label>
+        <input
+          value={selected || ''}
+          placeholder="Select a strategy above"
+          readOnly
+        />
+
+        <label>Stake amount (USD)</label>
+        <input
+          type="number"
+          min="1"
+          max="12450"
+          value={stake}
+          disabled={active}
+          onChange={e => setStake(e.target.value)}
+        />
+
+        <label>Stop loss (%)</label>
+        <input
+          type="number"
+          min="0.1"
+          max="100"
+          step="0.1"
+          value={stopLoss}
+          disabled={active}
+          onChange={e => setStopLoss(e.target.value)}
+        />
+
+        <label>Take profit (%)</label>
+        <input
+          type="number"
+          min="0.1"
+          max="1000"
+          step="0.1"
+          value={takeProfit}
+          disabled={active}
+          onChange={e => setTakeProfit(e.target.value)}
+        />
+
+        {!active ? (
+          <button className="order-submit" onClick={startBot}>
+            <Bot size={17} /> Run Demo Bot
+          </button>
+        ) : (
+          <button className="order-submit" onClick={stopBot}>
+            Stop Demo Bot
+          </button>
+        )}
+      </div>
+
+      {session && (
+        <div className="panel" style={{ marginTop: 24 }}>
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">LIVE SIMULATION</span>
+              <h3>{session.strategy}</h3>
+            </div>
+            <span className="demo-pill">
+              {session.status === 'running' ? 'RUNNING' : 'STOPPED'}
+            </span>
+          </div>
+
+          <div className="order-summary">
+            <div>
+              <span>Demo stake</span>
+              <b>${session.stake.toFixed(2)}</b>
+            </div>
+            <div>
+              <span>Simulated P/L</span>
+              <b className={session.pnl >= 0 ? 'positive' : ''}>
+                {session.pnl >= 0 ? '+' : '-'}$
+                {Math.abs(session.pnl).toFixed(2)}
+              </b>
+            </div>
+            <div>
+              <span>Return</span>
+              <b>{session.pnlPercent.toFixed(2)}%</b>
+            </div>
+            <div>
+              <span>Simulation updates</span>
+              <b>{session.ticks}</b>
+            </div>
+            <div>
+              <span>Stop loss</span>
+              <b>{session.stopLoss}%</b>
+            </div>
+            <div>
+              <span>Take profit</span>
+              <b>{session.takeProfit}%</b>
+            </div>
+          </div>
+
+          <p className="muted">
+            {active
+              ? 'Your demo simulation is running. You can stop it at any time.'
+              : 'This demo session has ended. Start another session whenever you are ready.'}
+          </p>
+        </div>
+      )}
+
+      <div className="disclaimer">
+        <ShieldCheck size={18} />
+        <span>
+          Demo simulation only. Profit and loss are randomly simulated,
+          not actual market results. No real money or exchange orders are used.
+          Session data is temporary and is not saved after leaving this page.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 
   function saveStrategy() {
     const s = Number(stake);
