@@ -9,7 +9,172 @@ function Dashboard({assets,notify,pricesLive}){const total=assets.reduce((s,a)=>
 function Markets({assets,pricesLive}){const[q,setQ]=useState('');const filtered=assets.filter(a=>(a.name+a.symbol).toLowerCase().includes(q.toLowerCase()));return <div className="page"><PageHead eyebrow="DISCOVER" title="Crypto markets" desc="Keep an eye on the assets moving the market." action={<span className="live-chip"><i/>{pricesLive?'LIVE PRICES':'SAMPLE PRICES'}</span>}/><div className="market-tools"><div className="searchbox"><Search size={17}/><input placeholder="Search assets..." value={q} onChange={e=>setQ(e.target.value)}/></div><span className="muted">Prices shown in USD</span></div><div className="table-card market-table"><div className="table-head"><span>ASSET</span><span>PRICE</span><span>24H CHANGE</span><span>DEMO HOLDINGS</span><span>VALUE</span><span/></div>{filtered.map(a=><div className="asset-row" key={a.id}><div className="asset-name"><div className="coin" style={{'--coin':a.color}}>{a.symbol[0]}</div><div><b>{a.name}</b><small>{a.symbol}</small></div></div><b>{money(a.price)}</b><span className={a.change>=0?'positive':'negative'}>{a.change>=0?'+':''}{a.change.toFixed(2)}%</span><span>{a.hold} {a.symbol}</span><b>{money(a.hold*a.price)}</b><NavLink to="/app/trade" className="trade-link">Trade</NavLink></div>)}</div><div className="disclaimer"><ShieldCheck size={18}/><span><b>Demo-first market access.</b> Market prices are indicative. Trading controls use simulated balances and do not place real exchange orders.</span></div></div>}
 function Trade({assets,notify}){const[side,setSide]=useState('buy'),[asset,setAsset]=useState('bitcoin'),[amount,setAmount]=useState('100');const a=assets.find(x=>x.id===asset)||assets[0];return <div className="page"><PageHead eyebrow="TRADE STUDIO" title="Trading terminal" desc="Build confidence with a simulated order before going live." action={<span className="demo-pill">DEMO MODE</span>}/><div className="trade-layout"><div className="chart-panel"><div className="chart-title"><div className="asset-name"><div className="coin" style={{'--coin':a.color}}>{a.symbol[0]}</div><div><b>{a.name} / USD</b><small>{a.symbol}</small></div></div><div><h3>{money(a.price)}</h3><span className={a.change>=0?'positive':'negative'}>{a.change>=0?'+':''}{a.change}% today</span></div></div><ChartBox asset={a}/><div className="chart-period"><span>Timeframe</span>{['1H','4H','1D','1W','1M'].map((x,i)=><button className={i===2?'selected':''} key={x}>{x}</button>)}</div></div><div className="order-panel"><div className="order-tabs"><button className={side==='buy'?'buy-active':''} onClick={()=>setSide('buy')}>Buy</button><button className={side==='sell'?'sell-active':''} onClick={()=>setSide('sell')}>Sell</button></div><label>ASSET</label><select value={asset} onChange={e=>setAsset(e.target.value)}>{assets.map(x=><option key={x.id} value={x.id}>{x.name} ({x.symbol})</option>)}</select><label>AMOUNT (USD)</label><div className="amount-input"><span>$</span><input value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9.]/g,''))}/></div><div className="amount-shortcuts">{[25,50,100,250].map(v=><button key={v} onClick={()=>setAmount(String(v))}>${v}</button>)}</div><div className="order-summary"><div><span>Estimated {side==='buy'?'quantity':'proceeds'}</span><b>{(Number(amount||0)/a.price).toFixed(6)} {a.symbol}</b></div><div><span>Execution</span><b>Simulated market order</b></div><div><span>Trading fee</span><b>$0.00 (demo)</b></div></div><button className={`order-submit ${side==='sell'?'sell-submit':''}`} onClick={()=>notify(`${side==='buy'?'Buy':'Sell'} order simulated. No real funds or exchange orders were used.`)}>{side==='buy'?'Buy':'Sell'} {a.symbol} <ChevronRight size={16}/></button><div className="order-foot"><ShieldCheck size={15}/> Demo environment · No real money</div></div></div></div>}
 function ChartBox({asset}){const ref=React.useRef(null);useEffect(()=>{if(!ref.current)return;const chart=createChart(ref.current,{height:330,layout:{background:{color:'#fff'},textColor:'#89958f'},grid:{vertLines:{color:'#f0f3f0'},horzLines:{color:'#f0f3f0'}},rightPriceScale:{borderColor:'#edf0ed'},timeScale:{borderColor:'#edf0ed'}});const line=chart.addSeries(AreaSeries,{lineColor:'#2f815d',topColor:'rgba(47,129,93,.2)',bottomColor:'rgba(47,129,93,0)',lineWidth:2});let seed=asset.price*.93;const data=Array.from({length:36},(_,i)=>{seed*=1+(Math.sin(i*1.7)*.003)+(Math.cos(i*.51)*.001);return{time:Math.floor(Date.now()/1000/3600)-(35-i)*3600,value:seed}});line.setData(data);chart.timeScale().fitContent();const ro=new ResizeObserver(()=>chart.applyOptions({width:ref.current?.clientWidth||600}));ro.observe(ref.current);return()=>{ro.disconnect();chart.remove()}},[asset.id]);return <div ref={ref} className="chart-canvas"/>}
-function Bots({notify}){return <div className="page"><PageHead eyebrow="AUTOMATION LAB" title="Trading bots" desc="Explore rule-based strategies in a safe demo environment." action={<span className="demo-pill">DEMO ONLY</span>}/><div className="bot-banner"><div className="bot-orbit"><Bot size={34}/></div><div><span className="eyebrow">YOUR AUTOMATION WORKSPACE</span><h2>Let your strategy do the watching.</h2><p>Set a simulated strategy, define its limits and observe how it behaves. Bots do not execute real trades.</p></div></div><div className="bot-grid">{[['DCA Accumulator','Build a position gradually with scheduled simulated buys.','Low'],['Moving Average','Follow a simple trend signal using moving averages.','Medium'],['Range Trader','Simulate buys and sells within a defined price range.','Medium']].map(([n,d,r],i)=><div className="bot-card" key={n}><div className="bot-card-top"><div className="quick-icon"><Bot/></div><span className="demo-pill">DEMO</span></div><h3>{n}</h3><p>{d}</p><div className="bot-meta"><span>Risk profile</span><b>{r}</b></div><button className="secondary-btn" onClick={()=>notify(`${n} strategy preview selected. Live automation is not enabled.`)}>Configure strategy <ChevronRight size={15}/></button></div>)}</div><div className="disclaimer"><ShieldCheck size={18}/><span>Automated strategies can lose money. PesaNova bots are currently educational simulations and cannot access exchange accounts.</span></div></div>}
+
+function Bots({notify}) {
+  const [selected, setSelected] = useState(null);
+  const [stake, setStake] = useState('20');
+  const [stopLoss, setStopLoss] = useState('2');
+  const [takeProfit, setTakeProfit] = useState('5');
+  const [saved, setSaved] = useState({});
+
+  const strategies = [
+    ['DCA Accumulator', 'Build a position gradually with scheduled simulated buys.', 'Low'],
+    ['Moving Average', 'Follow a simple trend signal using moving averages.', 'Medium'],
+    ['Range Trader', 'Simulate buys and sells within a defined price range.', 'Medium']
+  ];
+
+  function saveStrategy() {
+    const s = Number(stake);
+    const sl = Number(stopLoss);
+    const tp = Number(takeProfit);
+
+    if (!Number.isFinite(s) || s <= 0 || s > 12450) {
+      notify('Enter a valid stake between $0 and $12,450.');
+      return;
+    }
+
+    if (!Number.isFinite(sl) || sl <= 0 || sl > 100) {
+      notify('Stop loss must be between 0 and 100%.');
+      return;
+    }
+
+    if (!Number.isFinite(tp) || tp <= 0 || tp > 1000) {
+      notify('Take profit must be greater than 0 and at most 1000%.');
+      return;
+    }
+
+    setSaved(prev => ({
+      ...prev,
+      [selected]: { stake: s, stopLoss: sl, takeProfit: tp }
+    }));
+
+    notify('Demo strategy settings saved successfully.');
+  }
+
+  return (
+    <div className="page">
+      <PageHead
+        eyebrow="AUTOMATION LAB"
+        title="Trading bots"
+        desc="Configure and test rule-based strategies in demo mode."
+        action={<span className="demo-pill">DEMO ONLY</span>}
+      />
+
+      <div className="bot-banner">
+        <div className="bot-orbit"><Bot size={34}/></div>
+        <div>
+          <span className="eyebrow">YOUR AUTOMATION WORKSPACE</span>
+          <h2>Let your strategy do the watching.</h2>
+          <p>Configure simulated trading limits and save your strategy settings.</p>
+        </div>
+      </div>
+
+      <div className="bot-grid">
+        {strategies.map(([name, description, risk]) => (
+          <div className="bot-card" key={name}>
+            <div className="bot-card-top">
+              <div className="quick-icon"><Bot/></div>
+              <span className="demo-pill">DEMO</span>
+            </div>
+            <h3>{name}</h3>
+            <p>{description}</p>
+            <div className="bot-meta">
+              <span>Risk profile</span><b>{risk}</b>
+            </div>
+            {saved[name] && (
+              <p className="positive">Configuration saved</p>
+            )}
+            <button
+              className="secondary-btn"
+              onClick={() => setSelected(name)}
+            >
+              Configure strategy <ChevronRight size={15}/>
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {selected && (
+        <div className="panel" style={{marginTop:24}}>
+          <div className="panel-head">
+            <div>
+              <h3>Configure {selected}</h3>
+              <p>Set your demo trading limits below.</p>
+            </div>
+            <button
+              className="icon-btn"
+              onClick={() => setSelected(null)}
+            >
+              <X size={18}/>
+            </button>
+          </div>
+
+          <label>STAKE AMOUNT (USD)</label>
+          <input
+            type="number"
+            min="0.01"
+            max="12450"
+            step="0.01"
+            value={stake}
+            onChange={e => setStake(e.target.value)}
+            placeholder="Enter stake amount"
+          />
+
+          <label>STOP LOSS (%)</label>
+          <input
+            type="number"
+            min="0.01"
+            max="100"
+            step="0.1"
+            value={stopLoss}
+            onChange={e => setStopLoss(e.target.value)}
+            placeholder="Enter stop loss percentage"
+          />
+
+          <label>TAKE PROFIT (%)</label>
+          <input
+            type="number"
+            min="0.01"
+            max="1000"
+            step="0.1"
+            value={takeProfit}
+            onChange={e => setTakeProfit(e.target.value)}
+            placeholder="Enter take profit percentage"
+          />
+
+          <div className="order-summary">
+            <div><span>Selected strategy</span><b>{selected}</b></div>
+            <div><span>Stake</span><b>${stake || '0'}</b></div>
+            <div><span>Stop loss</span><b>{stopLoss || '0'}%</b></div>
+            <div><span>Take profit</span><b>{takeProfit || '0'}%</b></div>
+          </div>
+
+          <button
+            className="order-submit"
+            onClick={saveStrategy}
+          >
+            Save demo configuration <ChevronRight size={16}/>
+          </button>
+
+          <p className="muted" style={{marginTop:12}}>
+            Saving settings does not start a bot or execute trades.
+            Live automation is disabled.
+          </p>
+        </div>
+      )}
+
+      <div className="disclaimer">
+        <ShieldCheck size={18}/>
+        <span>
+          These are educational demo settings. No real exchange orders
+          are placed. Settings are currently held in the page until you
+          leave it; persistent storage and bot execution need separate implementation.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function Wallet({assets,notify,session}){return <div className="page"><PageHead eyebrow="YOUR MONEY SPACE" title="Wallet" desc="A clear view of demo balances and payment setup."/><div className="wallet-summary"><div><span>DEMO WALLET TOTAL</span><h2>{money(12450)}</h2><small>Simulated USD balance · Not withdrawable</small></div><div className="wallet-actions"><button className="primary-btn compact" onClick={()=>notify('M-Pesa deposits are unavailable until Daraja credentials and approval are configured.')}><ArrowDownLeft size={16}/> Deposit</button><button className="secondary-btn" onClick={()=>notify('Withdrawals are disabled until B2C approval and secure payout setup are complete.')}><ArrowUpRight size={16}/> Withdraw</button></div></div><div className="section-row"><div><h2>Asset balances</h2><p>Illustrative demo holdings.</p></div></div><div className="table-card">{assets.map(a=><div className="asset-row wallet-row" key={a.id}><div className="asset-name"><div className="coin" style={{'--coin':a.color}}>{a.symbol[0]}</div><div><b>{a.name}</b><small>{a.symbol}</small></div></div><b>{a.hold} {a.symbol}</b><span className="muted">{money(a.hold*a.price)}</span></div>)}</div><div className="payment-info"><div className="mpesa-mark">M</div><div><b>M-Pesa payments</b><p>Daraja STK Push and B2C payouts require Safaricom credentials, production approval, callback URL and server-side configuration.</p></div><span className="setup-tag">SETUP REQUIRED</span></div></div>}
 function ActivityPage(){return <div className="page"><PageHead eyebrow="YOUR RECORD" title="Activity" desc="Keep track of account and simulated trading events."/><div className="empty-state"><div className="empty-icon"><Activity size={25}/></div><h3>No activity yet</h3><p>Your simulated trades and account events will appear here once you get started.</p><NavLink className="primary-btn compact" to="/app/trade">Make a demo trade <ChevronRight size={15}/></NavLink></div></div>}
 function ProfilePage({session,notify}){return <div className="page"><PageHead eyebrow="ACCOUNT SETTINGS" title="Your profile" desc="Manage your sign-in details and workspace preferences."/><div className="panel profile-panel"><div className="avatar profile-avatar">{session?.user?.email?.[0]?.toUpperCase()||'G'}</div><div><h3>{session?.user?.email||'Guest demo account'}</h3><p>{session?'Signed in with Supabase Auth':'Demo workspace — sign in to manage a personal account.'}</p></div><span className="demo-pill">{session?'AUTHENTICATED':'DEMO'}</span></div><div className="disclaimer"><ShieldCheck size={18}/><span>Account verification, profile editing and identity checks must be configured before enabling financial services.</span></div></div>}
