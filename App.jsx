@@ -10,11 +10,14 @@ function Markets({assets,pricesLive}){const[q,setQ]=useState('');const filtered=
 function Trade({assets,notify}){const[side,setSide]=useState('buy'),[asset,setAsset]=useState('bitcoin'),[amount,setAmount]=useState('100');const a=assets.find(x=>x.id===asset)||assets[0];return <div className="page"><PageHead eyebrow="TRADE STUDIO" title="Trading terminal" desc="Build confidence with a simulated order before going live." action={<span className="demo-pill">DEMO MODE</span>}/><div className="trade-layout"><div className="chart-panel"><div className="chart-title"><div className="asset-name"><div className="coin" style={{'--coin':a.color}}>{a.symbol[0]}</div><div><b>{a.name} / USD</b><small>{a.symbol}</small></div></div><div><h3>{money(a.price)}</h3><span className={a.change>=0?'positive':'negative'}>{a.change>=0?'+':''}{a.change}% today</span></div></div><ChartBox asset={a}/><div className="chart-period"><span>Timeframe</span>{['1H','4H','1D','1W','1M'].map((x,i)=><button className={i===2?'selected':''} key={x}>{x}</button>)}</div></div><div className="order-panel"><div className="order-tabs"><button className={side==='buy'?'buy-active':''} onClick={()=>setSide('buy')}>Buy</button><button className={side==='sell'?'sell-active':''} onClick={()=>setSide('sell')}>Sell</button></div><label>ASSET</label><select value={asset} onChange={e=>setAsset(e.target.value)}>{assets.map(x=><option key={x.id} value={x.id}>{x.name} ({x.symbol})</option>)}</select><label>AMOUNT (USD)</label><div className="amount-input"><span>$</span><input value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9.]/g,''))}/></div><div className="amount-shortcuts">{[25,50,100,250].map(v=><button key={v} onClick={()=>setAmount(String(v))}>${v}</button>)}</div><div className="order-summary"><div><span>Estimated {side==='buy'?'quantity':'proceeds'}</span><b>{(Number(amount||0)/a.price).toFixed(6)} {a.symbol}</b></div><div><span>Execution</span><b>Simulated market order</b></div><div><span>Trading fee</span><b>$0.00 (demo)</b></div></div><button className={`order-submit ${side==='sell'?'sell-submit':''}`} onClick={()=>notify(`${side==='buy'?'Buy':'Sell'} order simulated. No real funds or exchange orders were used.`)}>{side==='buy'?'Buy':'Sell'} {a.symbol} <ChevronRight size={16}/></button><div className="order-foot"><ShieldCheck size={15}/> Demo environment · No real money</div></div></div></div>}
 function ChartBox({asset}){const ref=React.useRef(null);useEffect(()=>{if(!ref.current)return;const chart=createChart(ref.current,{height:330,layout:{background:{color:'#fff'},textColor:'#89958f'},grid:{vertLines:{color:'#f0f3f0'},horzLines:{color:'#f0f3f0'}},rightPriceScale:{borderColor:'#edf0ed'},timeScale:{borderColor:'#edf0ed'}});const line=chart.addSeries(AreaSeries,{lineColor:'#2f815d',topColor:'rgba(47,129,93,.2)',bottomColor:'rgba(47,129,93,0)',lineWidth:2});let seed=asset.price*.93;const data=Array.from({length:36},(_,i)=>{seed*=1+(Math.sin(i*1.7)*.003)+(Math.cos(i*.51)*.001);return{time:Math.floor(Date.now()/1000/3600)-(35-i)*3600,value:seed}});line.setData(data);chart.timeScale().fitContent();const ro=new ResizeObserver(()=>chart.applyOptions({width:ref.current?.clientWidth||600}));ro.observe(ref.current);return()=>{ro.disconnect();chart.remove()}},[asset.id]);return <div ref={ref} className="chart-canvas"/>}
 
+
 function Bots({ notify }) {
-  const [selected, setSelected] = useState(null);
-  const [stake, setStake] = useState(20);
-  const [stopLoss, setStopLoss] = useState(2);
-  const [takeProfit, setTakeProfit] = useState(5);
+  const [botType, setBotType] = useState('Digit Bot');
+  const [stake, setStake] = useState('20');
+  const [multiplier] = useState(2);
+  const [takeProfit, setTakeProfit] = useState('5');
+  const [stopLoss, setStopLoss] = useState('2');
+  const [runs, setRuns] = useState('5');
   const [session, setSession] = useState(null);
 
   useEffect(() => {
@@ -27,50 +30,344 @@ function Bots({ notify }) {
         const movement = (Math.random() - 0.48) * 0.5;
         const nextPercent = prev.pnlPercent + movement;
         const nextPnl = prev.stake * nextPercent / 100;
+        const nextTicks = prev.ticks + 1;
 
         let status = 'running';
+        let reason = '';
 
-        if (nextPercent <= -prev.stopLoss) status = 'stopped';
-        if (nextPercent >= prev.takeProfit) status = 'stopped';
+        if (nextPercent <= -prev.stopLoss) {
+          status = 'stopped';
+          reason = 'Stop-loss reached';
+        }
 
-        if (status === 'stopped') {
-          notify(
-            nextPercent <= -prev.stopLoss
-              ? 'Demo bot stopped: stop-loss reached.'
-              : 'Demo bot stopped: take-profit reached.'
-          );
+        if (nextPercent >= prev.takeProfit) {
+          status = 'stopped';
+          reason = 'Take-profit reached';
+        }
+
+        if (nextTicks >= prev.runs) {
+          status = 'stopped';
+          reason = 'Number of runs completed';
         }
 
         return {
           ...prev,
           pnlPercent: nextPercent,
           pnl: nextPnl,
-          ticks: prev.ticks + 1,
-          status
+          ticks: nextTicks,
+          status,
+          reason
         };
       });
     }, 2000);
 
     return () => clearInterval(timer);
-  }, [session?.status, notify]);
+  }, [session?.status]);
 
-  const strategies = [
-    {
-      name: 'DCA Accumulator',
-      description: 'Simulate gradual purchases at regular intervals.',
-      risk: 'Low'
-    },
-    {
-      name: 'Moving Average',
-      description: 'Simulate trades using a trend-following strategy.',
-      risk: 'Medium'
-    },
-    {
-      name: 'Range Trader',
-      description: 'Simulate trades within a defined price range.',
-      risk: 'Medium'
+  useEffect(() => {
+    if (session?.status === 'stopped') {
+      notify(`Demo bot stopped: ${session.reason}.`);
     }
-  ];
+  }, [session?.status]);
+
+  function startBot() {
+    const amount = Number(stake);
+    const loss = Number(stopLoss);
+    const profit = Number(takeProfit);
+    const runCount = Number(runs);
+
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 12450) {
+      notify('Enter a valid stake between 0 and 12,450.');
+      return;
+    }
+
+    if (!Number.isFinite(loss) || loss <= 0 || loss > 100) {
+      notify('Stop loss must be between 0 and 100%.');
+      return;
+    }
+
+    if (!Number.isFinite(profit) || profit <= 0 || profit > 1000) {
+      notify('Take profit must be between 0 and 1000%.');
+      return;
+    }
+
+    if (!Number.isInteger(runCount) || runCount < 1 || runCount > 100) {
+      notify('Enter between 1 and 100 runs.');
+      return;
+    }
+
+    setSession({
+      strategy: botType,
+      stake: amount,
+      stopLoss: loss,
+      takeProfit: profit,
+      runs: runCount,
+      pnl: 0,
+      pnlPercent: 0,
+      ticks: 0,
+      status: 'running',
+      reason: ''
+    });
+
+    notify('Demo bot started successfully.');
+  }
+
+  const active = session?.status === 'running';
+
+  return (
+    <div className="page">
+      <PageHead
+        eyebrow="AUTOMATION LAB"
+        title="Trading bots"
+        desc="Configure and run simulated trading strategies."
+        action={<span className="demo-pill">DEMO ONLY</span>}
+      />
+
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '22px 4px',
+        borderBottom: '1px solid #dce5df',
+        marginBottom: 24
+      }}>
+        <div style={{display:'flex',alignItems:'center',gap:14}}>
+          <ShieldCheck size={34} color="#08764f"/>
+          <div>
+            <b style={{fontSize:18}}>Trade Assist</b>
+            <div style={{color:'#84918a',fontSize:13}}>
+              Indicative confidence · not a win probability
+            </div>
+          </div>
+        </div>
+        <div style={{textAlign:'center'}}>
+          <strong style={{fontSize:42,color:'#08764f'}}>79%</strong>
+          <div style={{color:'#84918a'}}>Confidence</div>
+        </div>
+      </div>
+
+      <div className="panel" style={{
+        padding:24,
+        borderRadius:18,
+        background:'#fff',
+        border:'1px solid #e3e9e5'
+      }}>
+        <div style={{marginBottom:24}}>
+          <label style={{display:'block',fontWeight:600,marginBottom:9}}>
+            Stake amount
+          </label>
+          <input
+            type="number"
+            min="1"
+            value={stake}
+            onChange={e=>setStake(e.target.value)}
+            disabled={active}
+            style={{
+              width:'100%',
+              padding:15,
+              border:'1px solid #e0e5e2',
+              borderRadius:13,
+              fontSize:18
+            }}
+          />
+        </div>
+
+        <div style={{marginBottom:28}}>
+          <div style={{
+            display:'flex',
+            justifyContent:'space-between',
+            marginBottom:9
+          }}>
+            <label style={{fontWeight:600}}>Martingale multiplier</label>
+            <span style={{color:'#84918a'}}>Locked</span>
+          </div>
+          <input
+            type="number"
+            value={multiplier}
+            disabled
+            style={{
+              width:'100%',
+              padding:15,
+              border:'1px solid #e0e5e2',
+              borderRadius:13,
+              fontSize:18,
+              background:'#f8faf9',
+              color:'#999'
+            }}
+          />
+        </div>
+
+        <div style={{marginBottom:24}}>
+          <label style={{display:'block',fontWeight:600,marginBottom:10}}>
+            Bot
+          </label>
+
+          <div style={{
+            display:'grid',
+            gridTemplateColumns:'1fr 1fr',
+            gap:12
+          }}>
+            {['Digit Bot','Flow Bot'].map(type=>(
+              <button
+                key={type}
+                onClick={()=>setBotType(type)}
+                disabled={active}
+                style={{
+                  padding:'17px 8px',
+                  borderRadius:13,
+                  border:botType===type
+                    ?'1px solid #218568'
+                    :'1px solid #e0e5e2',
+                  background:botType===type?'#e6f2ed':'#f9fbfa',
+                  color:botType===type?'#08764f':'#26332d',
+                  fontWeight:700,
+                  fontSize:16,
+                  cursor:active?'not-allowed':'pointer'
+                }}
+              >
+                <Bot size={19} style={{verticalAlign:'middle',marginRight:8}}/>
+                {type}
+              </button>
+            ))}
+          </div>
+
+          <div style={{
+            color:'#08764f',
+            fontWeight:600,
+            marginTop:15,
+            display:'flex',
+            alignItems:'center',
+            gap:8
+          }}>
+            <Activity size={20}/>
+            {botType} – {botType==='Digit Bot'?'Odd':'Trend'}
+          </div>
+        </div>
+
+        <div style={{marginBottom:24}}>
+          <label style={{display:'block',fontWeight:600,marginBottom:9}}>
+            Take Profit (%)
+          </label>
+          <input
+            type="number"
+            min="0.1"
+            value={takeProfit}
+            onChange={e=>setTakeProfit(e.target.value)}
+            disabled={active}
+            style={{
+              width:'100%',
+              padding:15,
+              border:'1px solid #e0e5e2',
+              borderRadius:13,
+              fontSize:18
+            }}
+          />
+        </div>
+
+        <div style={{marginBottom:24}}>
+          <label style={{display:'block',fontWeight:600,marginBottom:9}}>
+            Stop Loss (%)
+          </label>
+          <input
+            type="number"
+            min="0.1"
+            value={stopLoss}
+            onChange={e=>setStopLoss(e.target.value)}
+            disabled={active}
+            style={{
+              width:'100%',
+              padding:15,
+              border:'1px solid #e0e5e2',
+              borderRadius:13,
+              fontSize:18
+            }}
+          />
+        </div>
+
+        <div style={{marginBottom:25}}>
+          <label style={{display:'block',fontWeight:600,marginBottom:9}}>
+            Number of Runs
+          </label>
+          <input
+            type="number"
+            min="1"
+            max="100"
+            value={runs}
+            onChange={e=>setRuns(e.target.value)}
+            disabled={active}
+            style={{
+              width:'100%',
+              padding:15,
+              border:'1px solid #e0e5e2',
+              borderRadius:13,
+              fontSize:18
+            }}
+          />
+        </div>
+
+        <button
+          onClick={startBot}
+          disabled={active}
+          style={{
+            width:'100%',
+            padding:19,
+            border:0,
+            borderRadius:13,
+            background:active?'#8aa99b':'#08764f',
+            color:'#fff',
+            fontSize:19,
+            fontWeight:700,
+            cursor:active?'not-allowed':'pointer'
+          }}
+        >
+          {active?'Trade Running...':'Start Trade'}
+        </button>
+
+        {active && (
+          <button
+            onClick={()=>setSession(prev=>({...prev,status:'stopped',reason:'Stopped manually'}))}
+            style={{
+              width:'100%',
+              marginTop:12,
+              padding:14,
+              border:'1px solid #d9e2dc',
+              borderRadius:12,
+              background:'#fff',
+              color:'#b33b3b',
+              fontWeight:700
+            }}
+          >
+            Stop Bot
+          </button>
+        )}
+      </div>
+
+      {session && (
+        <div className="panel" style={{marginTop:22,padding:20}}>
+          <h3>Bot activity</h3>
+          <p><b>Strategy:</b> {session.strategy}</p>
+          <p><b>Status:</b> {session.status==='running'?'Running':'Stopped'}</p>
+          <p><b>Runs:</b> {session.ticks} / {session.runs}</p>
+          <p><b>Demo P/L:</b> {session.pnl.toFixed(2)}</p>
+          <p><b>Change:</b> {session.pnlPercent.toFixed(2)}%</p>
+          {session.reason && <p>{session.reason}</p>}
+        </div>
+      )}
+
+      <div style={{
+        marginTop:20,
+        padding:15,
+        borderRadius:12,
+        background:'#eaf4ef',
+        color:'#176b45',
+        fontSize:13
+      }}>
+        Demo simulation only. This bot does not execute real cryptocurrency trades.
+      </div>
+    </div>
+  );
+}
+
 
   function startBot() {
     if (!selected) {
