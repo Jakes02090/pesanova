@@ -439,7 +439,206 @@ function Bots({ notify }) {
   );
 }
 
-function Wallet({assets,notify,session}){return <div className="page"><PageHead eyebrow="YOUR MONEY SPACE" title="Wallet" desc="A clear view of demo balances and payment setup."/><div className="wallet-summary"><div><span>DEMO WALLET TOTAL</span><h2>{money(12450)}</h2><small>Simulated USD balance · Not withdrawable</small></div><div className="wallet-actions"><button className="primary-btn compact" onClick={()=>notify('M-Pesa deposits are unavailable until Daraja credentials and approval are configured.')}><ArrowDownLeft size={16}/> Deposit</button><button className="secondary-btn" onClick={()=>notify('Withdrawals are disabled until B2C approval and secure payout setup are complete.')}><ArrowUpRight size={16}/> Withdraw</button></div></div><div className="section-row"><div><h2>Asset balances</h2><p>Illustrative demo holdings.</p></div></div><div className="table-card">{assets.map(a=><div className="asset-row wallet-row" key={a.id}><div className="asset-name"><div className="coin" style={{'--coin':a.color}}>{a.symbol[0]}</div><div><b>{a.name}</b><small>{a.symbol}</small></div></div><b>{a.hold} {a.symbol}</b><span className="muted">{money(a.hold*a.price)}</span></div>)}</div><div className="payment-info"><div className="mpesa-mark">M</div><div><b>M-Pesa payments</b><p>Daraja STK Push and B2C payouts require Safaricom credentials, production approval, callback URL and server-side configuration.</p></div><span className="setup-tag">SETUP REQUIRED</span></div></div>}
+
+function Wallet({assets,notify,session}) {
+  const [phone,setPhone] = useState('');
+  const [amount,setAmount] = useState('100');
+  const [loading,setLoading] = useState(false);
+  const [balance,setBalance] = useState(null);
+  const [message,setMessage] = useState('');
+  const [error,setError] = useState('');
+
+  const kes = n => new Intl.NumberFormat('en-KE',{
+    style:'currency',
+    currency:'KES'
+  }).format(Number(n || 0));
+
+  async function loadBalance() {
+    if (!supabase || !session?.user?.id) return;
+
+    const {data,error} = await supabase
+      .from('wallets')
+      .select('balance_kes')
+      .eq('user_id',session.user.id)
+      .maybeSingle();
+
+    if (error) {
+      setError('Could not load your wallet balance.');
+      return;
+    }
+
+    setBalance(data?.balance_kes ?? 0);
+  }
+
+  useEffect(() => {
+    loadBalance();
+  },[session?.user?.id]);
+
+  async function deposit(event) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+
+    if (!session?.access_token) {
+      setError('Please sign in before making a deposit.');
+      return;
+    }
+
+    const value = Number(amount);
+
+    if (!Number.isInteger(value) || value < 1 || value > 150000) {
+      setError('Enter a whole KES amount between 1 and 150,000.');
+      return;
+    }
+
+    if (!/^(\+?254|0)?[17]\d{8}$/.test(phone.replace(/\s/g,''))) {
+      setError('Enter a valid Kenyan mobile number.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await fetch('/.netlify/functions/mpesa-stk',{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'Authorization':`Bearer ${session.access_token}`
+        },
+        body:JSON.stringify({
+          amount:value,
+          phone
+        })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Could not request payment.');
+      }
+
+      setMessage(
+        'STK Push accepted. Check your phone and enter your M-Pesa PIN if you wish to complete the sandbox test. Your wallet will update only after payment verification.'
+      );
+
+      notify('STK Push request accepted.');
+
+    } catch (err) {
+      setError(err.message || 'Payment request failed.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <PageHead
+        eyebrow="YOUR MONEY SPACE"
+        title="Wallet"
+        desc="Manage your demo assets and test M-Pesa Sandbox deposits."
+      />
+
+      <div className="wallet-summary">
+        <div>
+          <span>M-PESA WALLET BALANCE</span>
+          <h2>{balance === null ? 'Loading...' : kes(balance)}</h2>
+          <small>Kenyan shillings · Verified deposits only</small>
+        </div>
+        <button
+          className="secondary-btn"
+          onClick={loadBalance}
+          disabled={!session || !supabase}
+        >
+          Refresh balance
+        </button>
+      </div>
+
+      <div className="panel" style={{marginTop:24}}>
+        <h3>M-Pesa Sandbox deposit</h3>
+        <p>Test an STK Push request using your Daraja Sandbox account.</p>
+
+        <form onSubmit={deposit}>
+          <label>PHONE NUMBER</label>
+          <input
+            type="tel"
+            placeholder="0712345678 or 254712345678"
+            value={phone}
+            onChange={e=>setPhone(e.target.value)}
+            required
+            style={{width:'100%',padding:13,margin:'8px 0 18px'}}
+          />
+
+          <label>AMOUNT (KES)</label>
+          <input
+            type="number"
+            min="1"
+            max="150000"
+            step="1"
+            value={amount}
+            onChange={e=>setAmount(e.target.value)}
+            required
+            style={{width:'100%',padding:13,margin:'8px 0 18px'}}
+          />
+
+          <button
+            className="primary-btn"
+            type="submit"
+            disabled={loading || !session || !supabase}
+          >
+            {loading ? 'Requesting...' : 'Request M-Pesa STK Push'}
+          </button>
+        </form>
+
+        {message && (
+          <p style={{color:'green',marginTop:16}}>{message}</p>
+        )}
+
+        {error && (
+          <p style={{color:'#c0392b',marginTop:16}}>{error}</p>
+        )}
+
+        {!session && (
+          <p>Please sign in to use the deposit test.</p>
+        )}
+      </div>
+
+      <div className="section-row">
+        <div>
+          <h2>Demo asset balances</h2>
+          <p>Illustrative holdings, separate from your M-Pesa wallet.</p>
+        </div>
+      </div>
+
+      <div className="table-card">
+        {assets.map(a=>(
+          <div className="asset-row wallet-row" key={a.id}>
+            <div className="asset-name">
+              <div className="coin" style={{'--coin':a.color}}>
+                {a.symbol[0]}
+              </div>
+              <div>
+                <b>{a.name}</b>
+                <small>{a.symbol}</small>
+              </div>
+            </div>
+            <b>{a.hold} {a.symbol}</b>
+            <span className="muted">{money(a.hold*a.price)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="payment-info">
+        <div className="mpesa-mark">M</div>
+        <div>
+          <b>M-Pesa Sandbox</b>
+          <p>Testing environment only. Real deposits and withdrawals are not enabled.</p>
+        </div>
+        <span className="setup-tag">SANDBOX</span>
+      </div>
+    </div>
+  );
+}
+
 function ActivityPage(){return <div className="page"><PageHead eyebrow="YOUR RECORD" title="Activity" desc="Keep track of account and simulated trading events."/><div className="empty-state"><div className="empty-icon"><Activity size={25}/></div><h3>No activity yet</h3><p>Your simulated trades and account events will appear here once you get started.</p><NavLink className="primary-btn compact" to="/app/trade">Make a demo trade <ChevronRight size={15}/></NavLink></div></div>}
 function ProfilePage({session,notify}){return <div className="page"><PageHead eyebrow="ACCOUNT SETTINGS" title="Your profile" desc="Manage your sign-in details and workspace preferences."/><div className="panel profile-panel"><div className="avatar profile-avatar">{session?.user?.email?.[0]?.toUpperCase()||'G'}</div><div><h3>{session?.user?.email||'Guest demo account'}</h3><p>{session?'Signed in with Supabase Auth':'Demo workspace — sign in to manage a personal account.'}</p></div><span className="demo-pill">{session?'AUTHENTICATED':'DEMO'}</span></div><div className="disclaimer"><ShieldCheck size={18}/><span>Account verification, profile editing and identity checks must be configured before enabling financial services.</span></div></div>}
 function AdminPage({session}){return <div className="page"><PageHead eyebrow="OPERATIONS" title="Admin dashboard" desc="Operational overview and platform controls."/><div className="disclaimer"><ShieldCheck size={18}/><span><b>Restricted area.</b> Admin access is not enabled in this starter build. Configure trusted server-side role assignment and authorization before granting access. A signed-in user is not automatically an administrator.</span></div><div className="stat-grid admin-stats"><div className="stat-card"><div className="stat-top">REGISTERED USERS</div><h2>—</h2><small className="muted">Connect secured admin reporting</small></div><div className="stat-card"><div className="stat-top">PENDING PAYMENTS</div><h2>—</h2><small className="muted">Daraja integration required</small></div><div className="stat-card"><div className="stat-top">PLATFORM STATUS</div><h2>Demo</h2><small className="muted">Real-money features disabled</small></div></div></div>}
